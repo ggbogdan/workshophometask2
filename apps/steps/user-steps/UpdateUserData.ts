@@ -10,14 +10,17 @@ export class UpdateUserData {
             const userName = (stepData as any).foundUserName;
             const password = (stepData as any).foundUserPassword;
             const userId = (stepData as any).foundUserID;
+            const expectedUserProfile = {
+                firstName: randomString(7),
+                lastName: randomString(7),
+                email: `${userName}@example.com`,
+                phone: `+1-${randomIntBetween(100, 999)}-${randomIntBetween(100, 999)}-${randomIntBetween(1000, 9999)}`
+            };
             const updateUserBody = {
                 id: userId,
                 username: userName,
-                firstName: randomString(7),
-                lastName: randomString(7),
-                email: `${randomString(5)}@example.com`,
+                ...expectedUserProfile,
                 password: password,
-                phone: `+1-${randomIntBetween(100, 999)}-${randomIntBetween(100, 999)}-${randomIntBetween(1000, 9999)}`,
                 userStatus: 0
             };
             const updateUserParams: Params = {
@@ -27,7 +30,7 @@ export class UpdateUserData {
             check(resp, { 'status equals 200 for update user': (r) => r.status === 200 });
             const user = resp.body;
             console.log(`User Details for updated userName ${userName}: ${user}`);
-            return { ...stepData };
+            return { ...stepData, expectedUserProfile };
         });
     }
 }

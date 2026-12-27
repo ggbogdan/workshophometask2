@@ -25,7 +25,6 @@ PET_STORE/
 ├── apps/
 │   ├── requestManager.ts        # Singleton exposing all service instances
 │   ├── stepsManager.ts          # Shared pet, store, and user step instances
-│   ├── stepsManagerExec.ts      # Instances of executable user lifecycle steps
 │   ├── services/
 │   │   ├── baseRequest.ts       # Base HTTP class (GET, POST, PUT, DELETE)
 │   │   ├── pet/
@@ -37,13 +36,15 @@ PET_STORE/
 │   └── steps/
 │       ├── pet.ts               # PetSteps – pet test steps with checks
 │       ├── store.ts             # StoreSteps – store test steps with checks
-│       ├── user.ts              # UserSteps – user test steps with checks
-│       └── user-steps/          # Individual executable user lifecycle steps
+│       ├── user.ts              # UserSteps – groups all executable user steps
+│       ├── userLegacy.ts        # UserLegacySteps – old inline user steps, kept for history (unused)
+│       └── user-steps/          # Executable user lifecycle steps
+│           ├── CreateUser.ts
 │           ├── GetUserByUserName.ts
 │           ├── LoginUserByUserNameAndPassword.ts
 │           ├── LogoutUser.ts
-│           ├── PostUser.ts
-│           └── UpdateUserData.ts
+│           ├── UpdateUserData.ts
+│           └── VerifyUpdatedUserData.ts
 ├── config/
 │   └── frameworkConfig.ts       # Global config (BASE_URL)
 ├── framework/
@@ -73,7 +74,7 @@ PET_STORE/
 | **Service** | `apps/services/` | Wraps raw k6 HTTP calls per domain |
 | **Steps** | `apps/steps/` | Composes service calls with `check()` assertions and `group()` labels; user lifecycle also has executable step classes under `apps/steps/user-steps/` |
 | **Tests** | `tests/` | Orchestrates steps into full test scenarios |
-| **Managers** | `apps/requestManager.ts`, `apps/stepsManager.ts`, `apps/stepsManagerExec.ts` | Shared access points for services and step instances |
+| **Managers** | `apps/requestManager.ts`, `apps/stepsManager.ts` | Shared access points for services and step instances |
 
 ### Data Flow (Steps Pattern)
 
@@ -88,9 +89,9 @@ const getOrder = stepsManager.storeSteps.getOrderById(deleteOrder, addOrder.orde
 The user lifecycle uses executable step objects. Each `execute()` call receives and returns the data accumulated by earlier steps:
 
 ```ts
-const createdUser = stepsManagerExec.postUser.execute();
-const fetchedUser = stepsManagerExec.getUserByUserName.execute(createdUser);
-const loggedInUser = stepsManagerExec.loginUserByUserNameAndPassword.execute(fetchedUser);
+const createdUser = stepsManager.userSteps.createUser.execute();
+const fetchedUser = stepsManager.userSteps.getUserByUserName.execute(createdUser);
+const loggedInUser = stepsManager.userSteps.loginUserByUserNameAndPassword.execute(fetchedUser);
 ```
 
 ---
@@ -140,15 +141,17 @@ const loggedInUser = stepsManagerExec.loginUserByUserNameAndPassword.execute(fet
 
 ### UserSteps and executable user steps
 
-`UserSteps` remains available through `stepsManager.userSteps`. The current `user_flow.ts` instead composes the executable classes in `apps/steps/user-steps/`; each class exposes `execute(stepData?)` and reads the required username, password, or ID from the accumulated data.
+`UserSteps` (`apps/steps/user.ts`) groups the executable classes from `apps/steps/user-steps/` and is available as `stepsManager.userSteps`. The previous inline implementation is kept in `apps/steps/userLegacy.ts` (`UserLegacySteps`) for history and is not wired into any manager. Each class exposes `execute(stepData?)` and reads the required username, password, or ID from the accumulated data.
+
+The `GetUserByUserName` and post-update verification checks include the requested username in their k6 check names.
 
 | Method | Description |
 |---|---|
 | `LogoutUser.execute(stepData?)` | GET logout for the current user |
 | `PostUser.execute(stepData?)` | POST a user with a random username; returns `randomUserName` |
-| `GetUserByUserName.execute(stepData)` | GET the accumulated username; returns `foundUserName`, `foundUserPassword`, and `foundUserID` |
+| `GetUserByUserName.execute(stepData)` | GET the accumulated username; returns `foundUserName`, `foundUserPassword`, `foundUserID`, and `foundUserProfile` |
 | `LoginUserByUserNameAndPassword.execute(stepData)` | GET login using the fetched username and password |
-| `UpdateUserData.execute(stepData)` | PUT updated user data using the fetched user details |
+| `UpdateUserData.execute(stepData)` | PUT updated user data using the fetched user details; returns the submitted profile as `expectedUserProfile` |
 
 ---
 
@@ -159,7 +162,7 @@ const loggedInUser = stepsManagerExec.loginUserByUserNameAndPassword.execute(fet
 | `pet_find_available.ts` | Raw HTTP call to fetch available pets, picks a random pet and finds it by name (no framework, introductory example) |
 | `pet_flow.ts` | Fetches pending, available, and sold pets, then looks up pet IDs |
 | `store_order_lifecycle.ts` | Creates a store order, deletes it, then verifies it returns 404 |
-| `user_flow.ts` | User lifecycle: logout → create → get → login → update → get again |
+| `user_flow.ts` | User lifecycle: logout → create → get → login → update → get again and verify the saved first name, last name, email, and phone. Any failed check fails the k6 run. |
 
 ---
 
